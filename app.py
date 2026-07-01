@@ -5,7 +5,6 @@ from flask import Flask, request, jsonify
 app = Flask(__name__)
 
 # ===== CHANGE YOUR API KEY HERE =====
-# This is the key users must provide in ?key=YOUR_KEY
 DEFAULT_API_KEY = "viswa"   # <-- Edit this to your desired secret key
 # =====================================
 
@@ -38,18 +37,23 @@ def catch_all(path):
     except requests.exceptions.RequestException:
         return jsonify({"error": "Upstream API unreachable"}), 502
     except ValueError:
-        return jsonify({"error": "Invalid response from upstream"}), 502
+        return jsonify({"error": "Invalid JSON from upstream"}), 502
 
-    if not isinstance(data, list):
-        return jsonify({"error": "Unexpected upstream response"}), 502
+    # Extract the results list from the nested structure
+    if isinstance(data, dict) and data.get("result", {}).get("results"):
+        entries = data["result"]["results"]
+    elif isinstance(data, list):
+        entries = data
+    else:
+        return jsonify({"error": "Unexpected upstream response format"}), 502
 
     results = []
-    for item in data:
-        if 'NAME' in item:
-            filtered = {field: item[field] for field in REQUIRED_FIELDS if field in item}
+    for item in entries:
+        if isinstance(item, dict) and 'NAME' in item:
+            filtered = {field: item.get(field) for field in REQUIRED_FIELDS if field in item}
             results.append(filtered)
 
-    # Separate credit lines
+    # Append credit lines (these become strings in the JSON array)
     results.append("Telegram:@viswajeethu")
     results.append("APIs channel: https://t.me/viswa_apis")
     results.append("APIs channel2: https://t.me/viswaxabhi")
